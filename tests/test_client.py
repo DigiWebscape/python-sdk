@@ -7,7 +7,9 @@ import time
 import hmac
 import hashlib
 import json
-from digiwebscape import DigiWebscape, DigiWebscapeError, verify_webhook_signature
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from digiwebscape import DigiWebscape, DigiWebscapeError, __version__, verify_webhook_signature
 
 
 class TestDigiWebscapeClient(unittest.TestCase):
@@ -101,6 +103,15 @@ class TestWebhookSecurity(unittest.TestCase):
         is_valid = verify_webhook_signature(self.payload, sig_header, self.secret, tolerance_seconds=300)
         self.assertFalse(is_valid)
 
+    def test_any_listed_signature_is_accepted(self):
+        now = int(time.time())
+        valid = self._generate_signature(self.payload, self.secret, now).split("v1=")[1]
+        header = f"t={now},v1=deadbeef,v1={valid}"
+        self.assertTrue(verify_webhook_signature(self.payload, header, self.secret))
+
+    def test_malformed_timestamp_rejected(self):
+        self.assertFalse(verify_webhook_signature(self.payload, "t=-5,v1=abc", self.secret))
+
     def test_invalid_secret_rejected(self):
         now = int(time.time())
         sig_header = self._generate_signature(self.payload, self.secret, now)
@@ -122,6 +133,80 @@ class TestDigiWebscapeError(unittest.TestCase):
         self.assertEqual(err.status_code, 429)
         self.assertEqual(err.request_id, "req_12345")
         self.assertIn("RATE_LIMITED", str(err))
+
+
+class _RecordingHandler(BaseHTTPRequestHandler):
+    """Answers every request and remembers what was asked."""
+    requests = []
+    response_status = 200
+    response_body = b'{"projects": [{"id": "prj_1"}]}'
+    delay = 0.0
+
+    def _answer(self):
+        type(self).requests.append((self.command, self.path, dict(self.headers)))
+        time.sleep(type(self).delay)
+        self.send_response(type(self).response_status)
+        self.end_headers()
+        if type(self).response_status != 204:
+            self.wfile.write(type(self).response_body)
+
+    do_GET = do_POST = do_DELETE = do_PATCH = _answer
+
+    def log_message(self, *args):
+        pass
+
+
+class TestRequests(unittest.TestCase):
+
+    def setUp(self):
+        _RecordingHandler.requests = []
+        _RecordingHandler.response_status = 200
+        _RecordingHandler.response_body = b'{"projects": [{"id": "prj_1"}]}'
+        _RecordingHandler.delay = 0.0
+        self.server = HTTPServer(("127.0.0.1", 0), _RecordingHandler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.client = DigiWebscape(
+            api_key="dw_live_test",
+            organization_id="org/1",
+            base_url=f"http://127.0.0.1:{self.server.server_port}",
+            timeout=2
+        )
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def test_sends_credentials_and_version(self):
+        self.assertEqual(self.client.projects.list(), [{"id": "prj_1"}])
+        _, path, headers = _RecordingHandler.requests[0]
+        self.assertEqual(path, "/v1/projects")
+        self.assertEqual(headers["Authorization"], "Bearer dw_live_test")
+        self.assertEqual(headers["User-Agent"], f"DigiWebscape-Python-SDK/{__version__}")
+
+    def test_encodes_query_values_and_path_segments(self):
+        self.client.visibility.list_prompts("prj 1&x=2", category=None)
+        self.client.webhooks.delete("wh/../2")
+        self.assertEqual(_RecordingHandler.requests[0][1], "/v1/ai/prompts?project_id=prj+1%26x%3D2")
+        self.assertEqual(_RecordingHandler.requests[1][1], "/v1/organizations/org%2F1/webhooks/wh%2F..%2F2")
+
+    def test_empty_response_returns_defaults(self):
+        _RecordingHandler.response_status = 204
+        self.assertEqual(self.client.projects.list(), [])
+
+    def test_api_errors_are_raised_with_details(self):
+        _RecordingHandler.response_status = 403
+        _RecordingHandler.response_body = b'{"error": {"code": "UPGRADE_REQUIRED", "message": "Upgrade"}}'
+        with self.assertRaises(DigiWebscapeError) as caught:
+            self.client.projects.list()
+        self.assertEqual(caught.exception.code, "UPGRADE_REQUIRED")
+        self.assertEqual(caught.exception.status_code, 403)
+
+    def test_slow_responses_raise_a_timeout(self):
+        _RecordingHandler.delay = 1.5
+        self.client.timeout = 0.3
+        with self.assertRaises(DigiWebscapeError) as caught:
+            self.client.projects.list()
+        self.assertIn(caught.exception.code, ("TIMEOUT", "NETWORK_ERROR"))
 
 
 if __name__ == "__main__":

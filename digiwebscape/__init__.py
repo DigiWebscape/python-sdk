@@ -15,6 +15,6 @@ Usage:
 from .client import DigiWebscape
 from .errors import DigiWebscapeError
 from .security import verify_webhook_signature
+from ._version import __version__
 
-__version__ = "0.17.0"
 __all__ = ["DigiWebscape", "DigiWebscapeError", "verify_webhook_signature", "__version__"]

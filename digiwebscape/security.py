@@ -5,7 +5,7 @@ DigiWebscape SDK — Webhook Security & Signature Verification
 import hmac
 import hashlib
 import time
-from typing import Optional
+from typing import List, Optional
 
 
 def verify_webhook_signature(
@@ -21,20 +21,18 @@ def verify_webhook_signature(
     if not signature_header or not secret:
         return False
 
-    parts = [p.strip() for p in signature_header.split(",")]
     timestamp: Optional[int] = None
-    received_signature: Optional[str] = None
+    received_signatures: List[str] = []
 
-    for part in parts:
+    for part in (p.strip() for p in signature_header.split(",")):
         if part.startswith("t="):
-            try:
-                timestamp = int(part[2:])
-            except ValueError:
+            if not part[2:].isdigit():
                 return False
+            timestamp = int(part[2:])
         elif part.startswith("v1="):
-            received_signature = part[3:]
+            received_signatures.append(part[3:])
 
-    if timestamp is None or not received_signature:
+    if timestamp is None or not received_signatures:
         return False
 
     now = int(time.time())
@@ -48,4 +46,5 @@ def verify_webhook_signature(
 
     expected_signature = hmac.new(secret_bytes, signed_payload, hashlib.sha256).hexdigest()
 
-    return hmac.compare_digest(expected_signature, received_signature)
+    # Several v1 values are allowed so that a signing secret can be rotated without downtime.
+    return any(hmac.compare_digest(expected_signature, received) for received in received_signatures)
