@@ -32,11 +32,11 @@ client = DigiWebscape(
 
 # 1. Fetch AI Visibility Benchmarks
 metrics = client.visibility.get_metrics("prj_your_project_id")
-print("Visibility Score:", metrics.get("visibility_score"))
+print("Visibility Score:", metrics.get("visibilityScore"))
 
 # 2. Query Private Insights Realtime Pulse (Cookieless Analytics)
 realtime = client.insights.get_realtime("prj_your_project_id", window="24h")
-print("Active Visitors:", realtime.get("active_visitors"))
+print("Active Visitors:", realtime.get("liveVisitors"))
 
 # 3. Register a Webhook Endpoint (Slack / Discord / Standard JSON)
 webhook = client.webhooks.create({
