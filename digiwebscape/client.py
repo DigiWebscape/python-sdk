@@ -187,8 +187,8 @@ class VisibilityNamespace:
     def update_recommendation(self, recommendation_id: str, data: Dict[str, Any]) -> None:
         self._client._request(_path("/v1/ai/recommendations/{}", recommendation_id), method="PATCH", data=data)
 
-    def audit_domain(self, domain: str) -> Dict[str, Any]:
-        res = self._client._request("/v1/ai/audit/domain", method="POST", data={"domain": domain})
+    def audit_domain(self, project_id: str, hostname: str) -> Dict[str, Any]:
+        res = self._client._request("/v1/ai/audit/domain", method="POST", data={"projectId": project_id, "hostname": hostname})
         return _field(res, "audit", {})
 
     def list_competitors(self, project_id: str) -> List[Dict[str, Any]]:

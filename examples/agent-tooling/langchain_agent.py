@@ -12,21 +12,20 @@ client = DigiWebscape(
 )
 
 
-def get_ai_visibility_tool(domain: str) -> str:
+def get_ai_visibility_tool(project_id: str) -> str:
     """
-    Agent tool function to audit a brand's AI search engine visibility across
-    OpenAI ChatGPT, Anthropic Claude, Google Gemini, and Perplexity.
+    Agent tool function that reads a project's latest results from OpenAI ChatGPT,
+    Anthropic Claude, Google Gemini, and Perplexity.
     """
-    audit = client.visibility.audit_domain({
-        "domain": domain,
-        "focus_queries": ["best developer productivity software"]
-    })
+    metrics = client.visibility.get_metrics(project_id)
+    recommendations = client.visibility.list_recommendations(project_id)
 
-    score = audit.get("overall_score", 0)
-    recommendations = audit.get("recommendations", [])
-
-    return f"Domain {domain} AI Visibility Index: {score}/100. Recommendations: {len(recommendations)} active items."
+    return (
+        f"Visibility score: {metrics.get('visibilityScore')}/100. "
+        f"Citation rate: {metrics.get('citationRate')}%. "
+        f"Recommendations: {len(recommendations)}."
+    )
 
 
 if __name__ == "__main__":
-    print(get_ai_visibility_tool("example.com"))
+    print(get_ai_visibility_tool("prj_your_project_id"))

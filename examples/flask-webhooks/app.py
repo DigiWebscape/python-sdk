@@ -25,7 +25,7 @@ def webhook_handler():
         return jsonify({"error": "Invalid signature"}), 401
 
     event = json.loads(raw_body)
-    return jsonify({"received": True, "event": event.get("event")}), 200
+    return jsonify({"received": True, "event": event.get("type")}), 200
 
 
 if __name__ == "__main__":

@@ -40,7 +40,7 @@ async def handle_webhook(request: Request):
 
     # 3. Parse and dispatch verified event
     event = json.loads(raw_body_str)
-    event_type = event.get("event")
+    event_type = event.get("type")
 
     if event_type == "atp.order.completed":
         # Handle autonomous digital license fulfillment
